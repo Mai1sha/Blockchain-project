@@ -490,6 +490,24 @@ export default function EngagementActions() {
               )}
             </div>
 
+            {engagement &&
+  (engagement.status === Status.Delivered ||
+    engagement.status === Status.Completed ||
+    engagement.status === Status.Settled) && (
+  <div className="mt-4 rounded-lg border border-indigo-200 bg-indigo-50 p-4">
+    <p className="text-sm font-medium text-indigo-900">
+      Service delivery recorded. You can now anchor the encrypted
+      completion report for independent verification.
+    </p>
+    <a
+      href="/#artifact-verification"
+      className="mt-3 inline-block rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+    >
+      Continue to Artifact Verification
+    </a>
+  </div>
+)}
+
             <TxStatus tx={tx} onDismiss={reset} />
           </div>
 
