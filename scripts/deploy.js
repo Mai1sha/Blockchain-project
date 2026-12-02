@@ -2,9 +2,6 @@ const { ethers, network } = require("hardhat");
 const fs = require("fs");
 const path = require("path");
 
-// Deploys ProviderVerify (the provider registry), then EngagementEscrow wired to it, and records the
-// addresses, deploy blocks and transaction hashes in deployments/<network>-<chainId>.json.
-// Set REGISTRY_ADDRESS to reuse an already deployed ProviderVerify and deploy only the escrow.
 async function main() {
   const [deployer] = await ethers.getSigners();
   const existingRegistry = process.env.REGISTRY_ADDRESS;
@@ -17,7 +14,7 @@ async function main() {
       throw new Error(`No contract at REGISTRY_ADDRESS ${existingRegistry} on ${network.name}`);
     }
     const registry = await ethers.getContractAt("ProviderVerify", existingRegistry);
-    roles.admin = await registry.defaultAdmin(); // fails if this is not a ProviderVerify
+    roles.admin = await registry.defaultAdmin();
     registryRecord = { address: ethers.getAddress(existingRegistry), reused: true };
   } else {
     roles.admin = process.env.ADMIN_ADDRESS || deployer.address;
