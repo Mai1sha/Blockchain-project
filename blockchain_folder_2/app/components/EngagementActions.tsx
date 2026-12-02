@@ -142,7 +142,7 @@ function nextStepHint(e: Engagement): string {
   }
 }
 
-export default function EngagementActions({ readOnly = false }: { readOnly?: boolean }) {
+export default function EngagementActions({ readOnly = false, onSelect }: { readOnly?: boolean; onSelect?: (id: bigint) => void }) {
   const wallet = useWallet();
   const account = readOnly ? null : wallet.account;
   const { tx, send, reset, busy } = useTransaction();
@@ -190,10 +190,15 @@ export default function EngagementActions({ readOnly = false }: { readOnly?: boo
   const select = useCallback(
     (target: bigint) => {
       setId(target);
+      onSelect?.(target);
+      setEngagement(null);
+      setHistory([]);
+      setCheckText("");
+      setDeliverable("");
       setIdInput(target.toString());
       load(target);
     },
-    [load]
+    [load, onSelect]
   );
 
   useEffect(() => {

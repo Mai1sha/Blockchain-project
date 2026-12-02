@@ -6,8 +6,6 @@ import { CHAIN_ID, NETWORK_LABEL } from "../escrowConfig";
 import { readEngagement } from "../lib/escrow";
 import { supabase } from "../lib/supabase";
 
-const ENGAGEMENT_ID = 6;
-const ORIGINAL_DESCRIPTION = "web design";
 const DIDLAB_CHAIN_ID = `0x${CHAIN_ID.toString(16)}`;
 
 type ChallengeResponse = {
@@ -59,7 +57,7 @@ async function getErrorMessage(error: {
   return error.message;
 }
 
-export default function EngagementSpecification() {
+export default function EngagementSpecification({ engagementId }: { engagementId: bigint }) {
   const [specHash, setSpecHash] =
     useState<`0x${string}` | null>(null);
   const [clientWallet, setClientWallet] = useState("");
@@ -99,7 +97,7 @@ export default function EngagementSpecification() {
     async function loadEngagement() {
       try {
         const engagement = await readEngagement(
-          BigInt(ENGAGEMENT_ID)
+          engagementId
         );
 
         setSpecHash(engagement.specHash);
@@ -107,14 +105,14 @@ export default function EngagementSpecification() {
         setProviderWallet(engagement.provider);
       } catch (error) {
         console.warn(error);
-        setLoadError(`Engagement #${ENGAGEMENT_ID} could not be read from the chain.`);
+        setLoadError(`Engagement #${engagementId} could not be read from the chain.`);
       } finally {
         setLoading(false);
       }
     }
 
     loadEngagement();
-  }, []);
+  }, [engagementId]);
 
   useEffect(() => {
     const ethereum = (
@@ -191,7 +189,7 @@ export default function EngagementSpecification() {
     const requestDetails = {
       operation,
       wallet,
-      engagementId: ENGAGEMENT_ID,
+      engagementId: Number(engagementId),
       ...(operation === "save_spec"
         ? { description: requestedDescription }
         : {}),
@@ -273,12 +271,12 @@ export default function EngagementSpecification() {
         accounts[0].toLowerCase() !== clientWallet.toLowerCase()
       ) {
         throw new Error(
-          "Only the client of Engagement #6 can save its specification."
+          `Only the client of Engagement #${engagementId} can save its specification.`
         );
       }
 
       const hash = keccak256(
-        stringToHex(ORIGINAL_DESCRIPTION.trim())
+        stringToHex(description.trim().trim())
       );
 
       if (hash.toLowerCase() !== specHash.toLowerCase()) {
@@ -289,7 +287,7 @@ export default function EngagementSpecification() {
 
       await signedRequest<unknown>(
         "save_spec",
-        ORIGINAL_DESCRIPTION
+        description.trim()
       );
 
       setSaveMessage(
@@ -368,7 +366,7 @@ export default function EngagementSpecification() {
       <div className="panel-head">
         <h2 className="panel-title">Stored specification</h2>
         <p className="panel-sub">
-          Engagement #{ENGAGEMENT_ID}: the full description is kept privately in Supabase and checked against the
+          Engagement #{engagementId}: the full description is kept privately in Supabase and checked against the
           hash on chain.
         </p>
       </div>
@@ -434,7 +432,7 @@ export default function EngagementSpecification() {
               <button
                 type="button"
                 onClick={retrieveSpecification}
-                disabled={retrieving || saving || loading || !specHash}
+                disabled={retrieving || saving || loading || !specHash || (!isClient && !isProvider)}
                 className="btn btn-secondary"
               >
                 {retrieving ? "Retrieving…" : "Retrieve"}
@@ -443,7 +441,7 @@ export default function EngagementSpecification() {
                 <button
                   type="button"
                   onClick={saveSpecification}
-                  disabled={saving || retrieving || loading || !specHash}
+                  disabled={saving || retrieving || loading || !specHash || !description.trim()}
                   className="btn btn-secondary"
                 >
                   {saving ? "Saving…" : "Save specification"}

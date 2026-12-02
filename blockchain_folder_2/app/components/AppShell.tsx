@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { CHAIN_ID, CHAIN_NAME, ESCROW_ADDRESS, REGISTRY_ADDRESS } from "../escrowConfig";
 import { addressUrl } from "../lib/chain";
 import { ROLE_LABEL, setRole, useAuth, type Role } from "../lib/session";
@@ -268,6 +268,7 @@ function About() {
 }
 
 export default function AppShell() {
+  const [selectedEngagementId, setSelectedEngagementId] = useState<bigint | null>(null);
   const wallet = useWallet();
   const auth = useAuth(wallet.account);
   const requested = useView();
@@ -381,8 +382,10 @@ export default function AppShell() {
         <section hidden={view !== "engagements"}>
           <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
             <div className="min-w-0 space-y-5">
-              <EngagementActions readOnly={!signedIn} />
-              <EngagementSpecification />
+              <EngagementActions readOnly={!signedIn} onSelect={setSelectedEngagementId} />
+              {selectedEngagementId !== null && (
+                <EngagementSpecification key={`${selectedEngagementId}-${wallet.account ?? "guest"}-${signedIn}`} engagementId={selectedEngagementId} />
+              )}
             </div>
             <aside className="min-w-0 space-y-5">
               <EngagementStatus />
