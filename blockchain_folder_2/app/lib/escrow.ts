@@ -1,16 +1,12 @@
-// EngagementEscrow types, reads and event decoding shared by the escrow UI.
-
 import { decodeEventLog, type Abi, type Address, type Hash, type Log } from "viem";
 import escrowAbiJson from "../../escrowAbi.json";
-import { ESCROW_ADDRESS } from "../escrowConfig";
+import { ESCROW_ADDRESS, ESCROW_DEPLOY_BLOCK } from "../escrowConfig";
 import { publicClient } from "./chain";
 
 export const escrowAbi = escrowAbiJson as Abi;
 export const ESCROW = ESCROW_ADDRESS as Address;
-/** Block the escrow was deployed in (deployments/didlab-252501.json). */
-export const ESCROW_DEPLOY_BLOCK = BigInt(6682519);
+export { ESCROW_DEPLOY_BLOCK };
 
-// Matches `enum Status` in EngagementEscrow.sol.
 export const STATUS = [
   "None",
   "Requested",
@@ -91,10 +87,6 @@ export function decodeEscrowLog(log: Log): DecodedEvent | null {
   }
 }
 
-/** Every escrow event for one engagement (engagementId is indexed in all events). */
-
-/** Read escrow events in small batches to respect DIDLab RPC limits. */
-
 export async function readHistory(id: bigint): Promise<DecodedEvent[]> {
   const latestBlock = await publicClient.getBlockNumber();
   const batchSize = BigInt(500);
@@ -136,8 +128,6 @@ export async function readHistory(id: bigint): Promise<DecodedEvent[]> {
   });
 }
 
-
-/** One-line, human description of an escrow event. */
 export function describeEvent(e: DecodedEvent, fmtEther: (v: bigint) => string): string {
   const a = e.args;
   switch (e.name) {

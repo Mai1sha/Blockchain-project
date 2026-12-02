@@ -1,14 +1,14 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
 import { keccak256, stringToHex } from "viem";
+import { CHAIN_ID, NETWORK_LABEL } from "../escrowConfig";
 import { readEngagement } from "../lib/escrow";
 import { supabase } from "../lib/supabase";
 
 const ENGAGEMENT_ID = 6;
 const ORIGINAL_DESCRIPTION = "web design";
-const DIDLAB_CHAIN_ID = "0x3da55";
+const DIDLAB_CHAIN_ID = `0x${CHAIN_ID.toString(16)}`;
 
 type ChallengeResponse = {
   message: string;
@@ -95,7 +95,6 @@ export default function EngagementSpecification() {
     !!providerWallet &&
     connectedWallet.toLowerCase() === providerWallet.toLowerCase();
 
-  // Read engagement information from DIDLab.
   useEffect(() => {
     async function loadEngagement() {
       try {
@@ -107,11 +106,8 @@ export default function EngagementSpecification() {
         setClientWallet(engagement.client);
         setProviderWallet(engagement.provider);
       } catch (error) {
-        setLoadError(
-          error instanceof Error
-            ? error.message
-            : "Failed to read engagement."
-        );
+        console.warn(error);
+        setLoadError(`Engagement #${ENGAGEMENT_ID} could not be read from the chain.`);
       } finally {
         setLoading(false);
       }
@@ -120,7 +116,6 @@ export default function EngagementSpecification() {
     loadEngagement();
   }, []);
 
-  // Track the connected MetaMask account.
   useEffect(() => {
     const ethereum = (
       window as Window & { ethereum?: EthereumProvider }
@@ -134,7 +129,6 @@ export default function EngagementSpecification() {
         typeof accounts[0] === "string" ? accounts[0] : ""
       );
 
-      // Clear private information when accounts change.
       setStoredDescription("");
       setDatabaseMatch(null);
       setHasRetrieved(false);
@@ -154,7 +148,6 @@ export default function EngagementSpecification() {
     };
   }, []);
 
-  // Compare manually entered text with the blockchain.
   function verifyDescription() {
     if (!specHash) return;
 
@@ -169,7 +162,6 @@ export default function EngagementSpecification() {
     );
   }
 
-  // Authenticate an operation through MetaMask and Supabase.
   async function signedRequest<T>(
     operation: "save_spec" | "read_spec",
     requestedDescription?: string
@@ -191,10 +183,9 @@ export default function EngagementSpecification() {
     });
 
     if (chainId !== DIDLAB_CHAIN_ID) {
-      throw new Error("Switch MetaMask to DIDLab network 252501.");
+      throw new Error(`Switch MetaMask to ${NETWORK_LABEL}.`);
     }
 
-    // Refresh the currently connected wallet.
     setConnectedWallet(wallet);
 
     const requestDetails = {
@@ -206,7 +197,6 @@ export default function EngagementSpecification() {
         : {}),
     };
 
-    // Request an operation-specific challenge.
     const { data: challenge, error: challengeError } =
       await supabase.functions.invoke<ChallengeResponse>(
         "engagement-data",
@@ -226,9 +216,6 @@ export default function EngagementSpecification() {
       throw new Error("Authentication challenge was not returned.");
     }
 
-    // The backend must bind this challenge to the operation,
-    // wallet, engagement ID and, for saving, the description.
-    // Review the displayed message before signing.
     const signature = (await ethereum.request({
       method: "personal_sign",
       params: [challenge.message, wallet],
@@ -241,7 +228,6 @@ export default function EngagementSpecification() {
       throw new Error("Invalid authentication challenge or signature.");
     }
 
-    // Execute the protected database operation.
     const { data, error } =
       await supabase.functions.invoke<T>(
         "engagement-data",
@@ -266,7 +252,6 @@ export default function EngagementSpecification() {
     return data;
   }
 
-  // Client-only specification save.
   async function saveSpecification() {
     setSaving(true);
     setSaveMessage("");
@@ -319,7 +304,6 @@ export default function EngagementSpecification() {
     }
   }
 
-  // Retrieve the specification and verify its integrity.
   async function retrieveSpecification() {
     setRetrieving(true);
     setRetrieveError("");
@@ -346,7 +330,6 @@ export default function EngagementSpecification() {
         throw new Error("Invalid specification response from Supabase.");
       }
 
-      // Independently calculate the retrieved description hash.
       const localHash = keccak256(
         stringToHex(data.description.trim())
       );
@@ -372,165 +355,130 @@ export default function EngagementSpecification() {
     }
   }
 
+  const roleText = isClient
+    ? "Client"
+    : isProvider
+      ? "Provider"
+      : connectedWallet
+        ? "Not a party"
+        : "Not connected";
+
   return (
-    <section className="mt-6 rounded-xl border border-indigo-200 bg-white p-6">
-      <h2 className="text-xl font-semibold">
-        Engagement Specification — #{ENGAGEMENT_ID}
-      </h2>
-
-      {loading && (
-        <p className="mt-3">Loading blockchain information...</p>
-      )}
-
-      {loadError && (
-        <p role="alert" className="mt-3 text-red-600">
-          {loadError}
+    <section className="panel">
+      <div className="panel-head">
+        <h2 className="panel-title">Stored specification</h2>
+        <p className="panel-sub">
+          Engagement #{ENGAGEMENT_ID}: the full description is kept privately in Supabase and checked against the
+          hash on chain.
         </p>
-      )}
-
-      {specHash && (
-        <div className="mt-4 space-y-2 text-sm">
-          <p className="break-all">
-            <strong>On-chain specification hash:</strong> {specHash}
-          </p>
-          <p>
-            <strong>Connected role:</strong>{" "}
-            {isClient
-              ? "Client"
-              : isProvider
-                ? "Provider"
-                : connectedWallet
-                  ? "Unrelated wallet"
-                  : "Wallet not connected"}
-          </p>
-        </div>
-      )}
-
-      <div className="mt-6">
-        <h3 className="text-lg font-semibold">
-          Manual Description Verification
-        </h3>
-
-        <p className="mt-2 text-sm text-slate-600">
-          Compare a description with the blockchain commitment.
-        </p>
-
-        <input
-          type="text"
-          value={description}
-          onChange={(event) => {
-            setDescription(event.target.value);
-            setResult(null);
-          }}
-          placeholder="Enter service description"
-          className="mt-4 w-full rounded-lg border p-3"
-        />
-
-        <button
-          type="button"
-          onClick={verifyDescription}
-          disabled={!description.trim() || !specHash}
-          className="mt-3 rounded-lg bg-indigo-700 px-4 py-2 text-white disabled:opacity-50"
-        >
-          Verify Description
-        </button>
-
-        {result && (
-          <p
-            role="status"
-            className={`mt-3 font-medium ${
-              result === "match" ? "text-green-700" : "text-red-700"
-            }`}
-          >
-            {result === "match"
-              ? "Match — description matches the blockchain."
-              : "Mismatch — description differs from the blockchain."}
-          </p>
-        )}
       </div>
 
-      <div className="mt-6 border-t pt-4">
-        <h3 className="text-lg font-semibold">
-          Supabase Specification
-        </h3>
+      <div className="panel-body">
+        {loading && <p className="text-[13px] text-muted">Reading the chain…</p>}
+        {loadError && (
+          <p role="alert" className="msg-error">
+            {loadError}
+          </p>
+        )}
 
-        <p className="mt-2 text-sm text-slate-600">
-          Specifications are stored privately in Supabase.
-          The blockchain stores their cryptographic commitment.
-        </p>
+        {specHash && (
+          <dl className="kv">
+            <div className="sm:col-span-2">
+              <dt>On-chain spec hash</dt>
+              <dd className="mono">{specHash}</dd>
+            </div>
+            <div>
+              <dt>Your role</dt>
+              <dd>{roleText}</dd>
+            </div>
+          </dl>
+        )}
 
-        <div className="mt-4 flex flex-wrap gap-3">
-          {isClient && (
+        <div className="mt-5 grid gap-5 md:grid-cols-2">
+          <div>
+            <h3 className="text-[13px] font-semibold">Check a description</h3>
+            <p className="mb-2 text-xs text-muted">Hashed in your browser and compared with the chain.</p>
+            <input
+              type="text"
+              value={description}
+              onChange={(event) => {
+                setDescription(event.target.value);
+                setResult(null);
+              }}
+              placeholder="Service description"
+              className="input"
+            />
             <button
               type="button"
-              onClick={saveSpecification}
-              disabled={saving || retrieving || loading || !specHash}
-              className="rounded-lg bg-green-600 px-4 py-2 text-white disabled:opacity-50"
+              onClick={verifyDescription}
+              disabled={!description.trim() || !specHash}
+              className="btn btn-secondary mt-2"
             >
-              {saving ? "Saving..." : "Save Specification"}
+              Check
             </button>
-          )}
-
-          <button
-            type="button"
-            onClick={retrieveSpecification}
-            disabled={retrieving || saving || loading || !specHash}
-            className="rounded-lg bg-indigo-700 px-4 py-2 text-white disabled:opacity-50"
-          >
-            {retrieving ? "Retrieving..." : "Retrieve from Supabase"}
-          </button>
-        </div>
-
-        {isClient && (
-          <p className="mt-2 text-xs text-slate-500">
-            Save is restricted to the engagement client.
-            Save only once for this demonstration.
-          </p>
-        )}
-
-        {saveMessage && (
-          <p role="status" className="mt-3 text-green-700">
-            {saveMessage}
-          </p>
-        )}
-
-        {saveError && (
-          <p role="alert" className="mt-3 text-red-600">
-            {saveError}
-          </p>
-        )}
-
-        {retrieveError && (
-          <p role="alert" className="mt-3 text-red-600">
-            {retrieveError}
-          </p>
-        )}
-
-        {hasRetrieved && (
-          <div className="mt-4 rounded-lg border p-4">
-            <p>
-              <strong>Engagement ID:</strong> #{ENGAGEMENT_ID}
-            </p>
-
-            <p className="mt-2">
-              <strong>Stored description:</strong>{" "}
-              {storedDescription}
-            </p>
-
-            <p
-              role="status"
-              className={`mt-3 font-medium ${
-                databaseMatch
-                  ? "text-green-700"
-                  : "text-red-700"
-              }`}
-            >
-              {databaseMatch
-                ? "Match — verified against blockchain."
-                : "Mismatch — database and blockchain hashes differ."}
-            </p>
+            {result && (
+              <p role="status" className={`mt-2 ${result === "match" ? "msg-ok" : "msg-error"}`}>
+                {result === "match"
+                  ? "Matches the hash on chain."
+                  : "Does not match the hash on chain."}
+              </p>
+            )}
           </div>
-        )}
+
+          <div>
+            <h3 className="text-[13px] font-semibold">Read from Supabase</h3>
+            <p className="mb-2 text-xs text-muted">
+              Only the client or provider can read it; MetaMask asks you to sign to prove it.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={retrieveSpecification}
+                disabled={retrieving || saving || loading || !specHash}
+                className="btn btn-secondary"
+              >
+                {retrieving ? "Retrieving…" : "Retrieve"}
+              </button>
+              {isClient && (
+                <button
+                  type="button"
+                  onClick={saveSpecification}
+                  disabled={saving || retrieving || loading || !specHash}
+                  className="btn btn-secondary"
+                >
+                  {saving ? "Saving…" : "Save specification"}
+                </button>
+              )}
+            </div>
+
+            {saveMessage && (
+              <p role="status" className="msg-ok mt-2">
+                {saveMessage}
+              </p>
+            )}
+            {saveError && (
+              <p role="alert" className="msg-error mt-2">
+                {saveError}
+              </p>
+            )}
+            {retrieveError && (
+              <p role="alert" className="msg-error mt-2">
+                {retrieveError}
+              </p>
+            )}
+
+            {hasRetrieved && (
+              <div className={`callout mt-3 ${databaseMatch ? "callout-ok" : "callout-error"}`}>
+                <p>{storedDescription}</p>
+                <p className="mt-1 text-xs text-muted">
+                  {databaseMatch
+                    ? "Verified: the stored text matches the hash on chain."
+                    : "Mismatch: the stored text and the on-chain hash differ."}
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     </section>
   );

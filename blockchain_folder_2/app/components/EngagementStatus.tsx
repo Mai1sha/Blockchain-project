@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 import { formatEther, type Log } from "viem";
 import { ESCROW_ADDRESS } from "../escrowConfig";
-import { publicClient } from "../lib/chain";
+import { publicClient, shortHex } from "../lib/chain";
+import { openEngagement } from "../lib/useView";
+import Blockie from "./ui/Blockie";
 import { decodeEscrowLog, describeEvent, escrowAbi } from "../lib/escrow";
 
-// Matches the Status enum in EngagementEscrow.sol
 const STATUS_NAMES = [
   "None",
   "Requested",
@@ -30,17 +31,12 @@ type Engagement = {
   reviewPeriod: number;
 };
 
-function formatTime(seconds: number) {
-  return seconds === 0 ? "—" : new Date(seconds * 1000).toLocaleString();
-}
-
 export default function EngagementStatus() {
   const [engagementId, setEngagementId] = useState<bigint | null>(null);
   const [engagement, setEngagement] = useState<Engagement | null>(null);
   const [error, setError] = useState("");
   const [events, setEvents] = useState<string[]>([]);
 
-  // Read the newest engagement straight from the chain (no wallet needed).
   async function loadState() {
     try {
       const lastId = (await publicClient.readContract({
@@ -68,17 +64,13 @@ export default function EngagementStatus() {
       setError("");
     } catch (err) {
       console.error(err);
-      setError("Unable to read engagement state from the escrow contract.");
+      setError("Could not read the escrow contract. The DIDLab RPC may be unreachable.");
     }
   }
 
   useEffect(() => {
-    // First read is async; state is only set once the RPC answers.
     Promise.resolve().then(loadState);
 
-    // The display only changes when the chain says so: any escrow
-    // event (created, accepted, delivered, completed, cancelled,
-    // withdrawn) triggers a fresh read.
     const unwatch = publicClient.watchContractEvent({
       address: ESCROW_ADDRESS,
       abi: escrowAbi,
@@ -87,11 +79,8 @@ export default function EngagementStatus() {
 
         const lines = logs.map((log) => {
           const decoded = decodeEscrowLog(log as unknown as Log);
-          if (!decoded) return `Escrow event · block ${log.blockNumber}`;
-          return `${decoded.name} #${decoded.engagementId} · ${describeEvent(
-            decoded,
-            formatEther
-          )} · block ${log.blockNumber}`;
+          if (!decoded) return `Escrow event in block ${log.blockNumber}`;
+          return `#${decoded.engagementId}: ${describeEvent(decoded, formatEther)} (block ${log.blockNumber})`;
         });
 
         setEvents((prev) => [...lines, ...prev].slice(0, 10));
@@ -108,62 +97,68 @@ export default function EngagementStatus() {
   }, []);
 
   return (
-    <div className="rounded-xl border border-purple-300 bg-white p-6 shadow-md text-gray-900">
-      <h2 className="mb-4 text-xl font-bold">Engagement Escrow Status</h2>
+    <div className="panel">
+      <div className="panel-head">
+        <h2 className="panel-title">Escrow activity</h2>
+        <p className="panel-sub">Latest engagement and new contract events, read live from the chain.</p>
+      </div>
+      <div className="panel-body">
+        {error && (
+          <p role="alert" className="msg-error">
+            {error}
+          </p>
+        )}
+        {engagementId === null && !error && <p className="text-[13px] text-muted">Reading the contract…</p>}
+        {engagementId === BigInt(0) && <p className="text-[13px] text-muted">No engagements yet.</p>}
 
-      <p className="mb-4 break-all text-sm text-gray-600">
-        EngagementEscrow contract: {ESCROW_ADDRESS}
-      </p>
+        {engagement && engagementId !== null && (
+          <dl className="space-y-2 text-[13px]">
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-muted">Latest engagement</dt>
+              <dd>
+                <button onClick={() => openEngagement(engagementId)} className="btn-link">
+                  #{engagementId.toString()}
+                </button>
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-muted">Status</dt>
+              <dd>{STATUS_NAMES[engagement.status] ?? engagement.status}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-muted">Escrowed</dt>
+              <dd>{formatEther(engagement.amount)} TRUST</dd>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-muted">Client</dt>
+              <dd className="mono flex items-center gap-1.5" title={engagement.client}>
+                <Blockie address={engagement.client} size={14} />
+                {shortHex(engagement.client, 4)}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-muted">Provider</dt>
+              <dd className="mono flex items-center gap-1.5" title={engagement.provider}>
+                <Blockie address={engagement.provider} size={14} />
+                {shortHex(engagement.provider, 4)}
+              </dd>
+            </div>
+          </dl>
+        )}
 
-      {error && <p className="mb-4 text-red-600">{error}</p>}
-
-      {engagementId === null && !error && <p>Loading...</p>}
-
-      {engagementId === BigInt(0) && <p>No engagements have been created yet.</p>}
-
-      {engagement && engagementId !== null && (
-        <div className="space-y-2 break-all">
-          <p>
-            <strong>Latest Engagement:</strong> #{engagementId.toString()}
-          </p>
-          <p>
-            <strong>Status:</strong>{" "}
-            {STATUS_NAMES[engagement.status] ?? engagement.status}
-          </p>
-          <p>
-            <strong>Client:</strong> {engagement.client}
-          </p>
-          <p>
-            <strong>Provider:</strong> {engagement.provider}
-          </p>
-          <p>
-            <strong>Escrowed Amount:</strong> {formatEther(engagement.amount)}{" "}
-            TRUST
-          </p>
-          <p>
-            <strong>Created:</strong> {formatTime(engagement.createdAt)}
-          </p>
-          <p>
-            <strong>Accept By:</strong> {formatTime(engagement.acceptBy)}
-          </p>
-          <p>
-            <strong>Spec Hash:</strong> {engagement.specHash}
-          </p>
-        </div>
-      )}
-
-      <h3 className="mt-6 mb-2 font-semibold">Live Events</h3>
-      {events.length === 0 ? (
-        <p className="text-sm text-gray-600">
-          Listening for new escrow events...
-        </p>
-      ) : (
-        <ul className="list-disc space-y-1 pl-5 text-sm">
-          {events.map((line, i) => (
-            <li key={i}>{line}</li>
-          ))}
-        </ul>
-      )}
+        <h3 className="mt-5 mb-2 text-[13px] font-medium">New events</h3>
+        {events.length === 0 ? (
+          <p className="text-xs text-muted">Listening for escrow events. New ones appear here as they are mined.</p>
+        ) : (
+          <ul className="space-y-1.5 text-xs">
+            {events.map((line, i) => (
+              <li key={i} className="border-l-2 border-line pl-2">
+                {line}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }
