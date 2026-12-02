@@ -18,7 +18,7 @@ import JobBoard from "./jobboard/JobBoard";
 import NetworkBanner from "./NetworkBanner";
 import NetworkStats from "./NetworkStats";
 import ProviderVerification from "./ProviderVerification";
-import VerifyProviderForm from "./VerifyProviderForm";
+
 import WalletConnect from "./WalletConnect";
 import Icon, { type IconName } from "./ui/Icon";
 import Logo from "./ui/Logo";
@@ -394,7 +394,6 @@ export default function AppShell() {
         <section hidden={view !== "providers"}>
           <div className="grid gap-5 lg:grid-cols-2">
             <ProviderVerification />
-            {auth.role === "verifier" && <VerifyProviderForm />}
           </div>
         </section>
 
