@@ -1,249 +1,154 @@
 "use client";
 
-import { useState } from "react";
-import {
-  createPublicClient,
-  createWalletClient,
-  custom,
-  http,
-  defineChain,
-  isAddress,
-  keccak256,
-  stringToHex,
-} from "viem";
+import { useEffect, useState } from "react";
+import { getAddress, isAddress, keccak256, stringToHex, type Abi, type Address } from "viem";
 
 import abi from "../../abi.json";
+import { ESCROW_ADDRESS, REGISTRY_ADDRESS } from "../escrowConfig";
+import { isUserRejection, publicClient, revertReason, sameAddressLoose } from "../lib/chain";
+import { useTransaction } from "../lib/useTransaction";
+import { useWallet } from "../lib/useWallet";
+import TxStatus from "./TxStatus";
 
-// MetaMask injects an EIP-1193 provider into the browser window.
-declare global {
-  interface Window {
-    ethereum?: Parameters<typeof custom>[0];
-  }
+const registryAbi = abi as Abi;
+const VERIFIER_ROLE = keccak256(stringToHex("VERIFIER_ROLE"));
+const VALID_DAYS = 30;
+
+const CREDENTIAL_HASH = keccak256(stringToHex("serviceportal-demo-credential"));
+
+function verifyArgs(provider: Address) {
+  const expiresAt = BigInt(Math.floor(Date.now() / 1000) + VALID_DAYS * 24 * 60 * 60);
+  return [provider, expiresAt, CREDENTIAL_HASH] as const;
 }
 
-const didlab = defineChain({
-  id: 252501,
-  name: "DIDLab",
-  nativeCurrency: {
-    name: "TRUST",
-    symbol: "TRUST",
-    decimals: 18,
-  },
-  rpcUrls: {
-    default: {
-      http: ["https://eth.didlab.org"],
-    },
-  },
-});
-
-const CONTRACT_ADDRESS =
-  "0x74483FA46Fc8ee453E0fE03485254dB6D24B1080";
-
-const publicClient = createPublicClient({
-  chain: didlab,
-  transport: http(),
-});
+function useIsVerifier(account: Address | null) {
+  const [result, setResult] = useState<{ account: Address; isVerifier: boolean } | null>(null);
+  useEffect(() => {
+    if (!account) return;
+    let cancelled = false;
+    publicClient
+      .readContract({ address: REGISTRY_ADDRESS, abi: registryAbi, functionName: "hasRole", args: [VERIFIER_ROLE, account] })
+      .then((v) => !cancelled && setResult({ account, isVerifier: v as boolean }))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [account]);
+  return account && result && result.account === account ? result.isVerifier : null;
+}
 
 export default function VerifyProviderForm() {
+  const wallet = useWallet();
+  const isVerifier = useIsVerifier(wallet.account);
+  const { tx, send, reset, busy } = useTransaction();
   const [provider, setProvider] = useState("");
-  const [status, setStatus] = useState("Idle");
-  const [loading, setLoading] = useState(false);
+  const [check, setCheck] = useState<{ ok: boolean; text: string } | null>(null);
+  const [simulating, setSimulating] = useState(false);
 
-  async function simulateVerification() {
-    if (!isAddress(provider)) {
-      setStatus("Please enter a valid provider wallet address.");
+  function validProvider(): Address | null {
+    const value = provider.trim();
+    if (!isAddress(value)) {
+      setCheck({ ok: false, text: "Enter a valid provider wallet address (0x followed by 40 hex characters)." });
+      return null;
+    }
+    if (sameAddressLoose(value, REGISTRY_ADDRESS) || sameAddressLoose(value, ESCROW_ADDRESS)) {
+      setCheck({ ok: false, text: "That is one of the contract addresses, not a provider's wallet." });
+      return null;
+    }
+    return getAddress(value);
+  }
+
+  async function simulate() {
+    reset();
+    setCheck(null);
+    const target = validProvider();
+    if (!target) return;
+    if (!wallet.account) {
+      setCheck({ ok: false, text: "Connect your wallet first." });
       return;
     }
-
-    if (!window.ethereum) {
-      setStatus("MetaMask is not installed.");
-      return;
-    }
-
-    setLoading(true);
-    setStatus("Checking transaction...");
-
+    setSimulating(true);
     try {
-      const walletClient = createWalletClient({
-        chain: didlab,
-        transport: custom(window.ethereum),
-      });
-
-      const [account] = await walletClient.requestAddresses();
-
-      const chainId = await walletClient.getChainId();
-
-      if (chainId !== 252501) {
-        setStatus("Wrong network. Please switch to DIDLab.");
-        return;
-      }
-
-      // Verification expires in 30 days.
-      const expiresAt = BigInt(
-        Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60
-      );
-
-      // Demonstration-only credential commitment.
-      // Never hash or publish real personal identity information here.
-      const credentialHash = keccak256(
-        stringToHex("serviceportal-demo-credential")
-      );
-
-      const { request } = await publicClient.simulateContract({
-        address: CONTRACT_ADDRESS,
-        abi,
+      await publicClient.simulateContract({
+        address: REGISTRY_ADDRESS,
+        abi: registryAbi,
         functionName: "verifyProvider",
-        args: [provider, expiresAt, credentialHash],
-        account,
+        args: verifyArgs(target),
+        account: wallet.account,
       });
-
-      console.log("Simulation successful:", request);
-
-      setStatus(
-        "Simulation successful! Transaction would succeed. Nothing has been sent."
-      );
+      setCheck({ ok: true, text: "The verification would succeed from this wallet. Nothing has been sent." });
     } catch (error) {
-      console.error(error);
-      setStatus(
-        error instanceof Error
-          ? `Simulation failed: ${error.message}`
-          : "Simulation failed."
-      );
+      setCheck({ ok: false, text: isUserRejection(error) ? "Request rejected in MetaMask." : revertReason(error) });
     } finally {
-      setLoading(false);
+      setSimulating(false);
     }
   }
-  async function submitVerification() {
-  if (!isAddress(provider)) {
-    setStatus("❌ Please enter a valid provider wallet address.");
-    return;
-  }
 
-  if (!window.ethereum) {
-    setStatus("❌ MetaMask is not installed.");
-    return;
-  }
-
-  setLoading(true);
-  setStatus("⏳ Preparing verification transaction...");
-
-  try {
-    const walletClient = createWalletClient({
-      chain: didlab,
-      transport: custom(window.ethereum),
-    });
-
-    const [account] = await walletClient.requestAddresses();
-
-    if (!account) {
-      setStatus("❌ No wallet account selected.");
-      return;
-    }
-
-    const chainId = await walletClient.getChainId();
-
-    if (chainId !== 252501) {
-      setStatus("❌ Wrong network. Please switch to DIDLab.");
-      return;
-    }
-
-    const expiresAt = BigInt(
-      Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60
-    );
-
-    const credentialHash = keccak256(
-      stringToHex("serviceportal-demo-credential")
-    );
-
-    // 1. Simulate transaction before sending
-    setStatus("⏳ Simulating transaction...");
-
-    const { request } = await publicClient.simulateContract({
-      address: CONTRACT_ADDRESS,
-      abi,
+  async function submit() {
+    setCheck(null);
+    const target = validProvider();
+    if (!target) return;
+    const receipt = await send({
+      label: "Verify provider",
+      address: REGISTRY_ADDRESS,
+      abi: registryAbi,
       functionName: "verifyProvider",
-      args: [provider, expiresAt, credentialHash],
-      account,
+      args: verifyArgs(target),
     });
-
-    // 2. Request MetaMask approval
-    setStatus("🦊 Waiting for MetaMask approval...");
-
-    const hash = await walletClient.writeContract(request);
-
-    // 3. Transaction submitted
-    setStatus(`📤 Transaction submitted: ${hash}. Waiting for confirmation...`);
-
-    // 4. Wait for blockchain confirmation
-    const receipt = await publicClient.waitForTransactionReceipt({
-      hash,
-    });
-
-    if (receipt.status === "success") {
-      setStatus(`✅ Verification confirmed! Transaction hash: ${hash}`);
-    } else {
-      setStatus(`❌ Transaction reverted. Transaction hash: ${hash}`);
-    }
-  } catch (error: unknown) {
-    console.error("Verification transaction error:", error);
-
-    // MetaMask rejects commonly use error code 4001.
-    const err = error as {
-      code?: number;
-      cause?: { code?: number };
-      shortMessage?: string;
-      message?: string;
-    };
-
-    if (err.code === 4001 || err.cause?.code === 4001) {
-      setStatus("🚫 Transaction rejected by user in MetaMask.");
-    } else {
-      setStatus(
-        `❌ Transaction failed: ${
-          err.shortMessage || err.message || "Unknown error"
-        }`
-      );
-    }
-  } finally {
-    setLoading(false);
-  }}
+    if (receipt?.status === "success") setProvider("");
+  }
 
   return (
-    <div className="rounded-xl border border-purple-300 bg-white p-6 shadow-md text-gray-900">
-      <h2 className="mb-4 text-xl font-bold">
-        Verify a Service Provider
-      </h2>
+    <div className="panel">
+      <div className="panel-head">
+        <h2 className="panel-title">Verify a provider</h2>
+        <p className="panel-sub">
+          Verifier wallet only. Records the provider as verified for {VALID_DAYS} days. Simulate first to check the
+          call would succeed.
+        </p>
+      </div>
+      <div className="panel-body">
+        {wallet.account && isVerifier === false && (
+          <p className="callout callout-warn mb-4">
+            Your connected wallet is not the verifier, so the contract will refuse this action. Switch MetaMask to the
+            verifier account to verify providers.
+          </p>
+        )}
+        {wallet.account && isVerifier === true && (
+          <p className="callout callout-ok mb-4">Your connected wallet is the verifier.</p>
+        )}
 
-      <p className="mb-4">
-        Authorized verifiers can simulate a provider verification
-        transaction before submitting it to the blockchain.
-      </p>
+        <label htmlFor="vp-address" className="label">
+          Provider wallet
+        </label>
+        <input
+          id="vp-address"
+          type="text"
+          value={provider}
+          onChange={(e) => {
+            setProvider(e.target.value);
+            setCheck(null);
+          }}
+          placeholder="0x…"
+          className="input mono"
+        />
 
-      <input
-        type="text"
-        value={provider}
-        onChange={(e) => setProvider(e.target.value)}
-        placeholder="Provider wallet address (0x...)"
-        className="w-full rounded-lg border border-gray-300 p-3"
-      />
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button onClick={simulate} disabled={simulating || busy} className="btn btn-secondary">
+            {simulating ? "Checking…" : "Simulate"}
+          </button>
+          <button onClick={submit} disabled={simulating || busy || !wallet.canTransact} className="btn btn-primary">
+            {busy ? "Working…" : "Submit verification"}
+          </button>
+        </div>
 
-      <button
-        onClick={simulateVerification}
-        disabled={loading}
-        className="mt-4 rounded-lg bg-purple-600 px-5 py-3 text-white hover:bg-purple-700 disabled:opacity-50"
-      >
-        {loading ? "Simulating..." : "Simulate Verification"}
-      </button>
-      <button
-        onClick={submitVerification}
-        disabled={loading}
-        className="mt-4 ml-3 rounded-lg bg-green-600 px-5 py-3 text-white hover:bg-green-700 disabled:opacity-50"
-     >
-     Submit Verification
-</button>
-      <p className="mt-4 break-words">
-        <strong>Status:</strong> {status}
-      </p>
+        {check && (
+          <p role="status" className={`callout mt-4 break-words ${check.ok ? "callout-ok" : "callout-error"}`}>
+            {check.text}
+          </p>
+        )}
+        <TxStatus tx={tx} onDismiss={reset} />
+      </div>
     </div>
   );
 }

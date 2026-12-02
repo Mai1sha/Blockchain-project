@@ -1,15 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createPublicClient, http, isAddress } from "viem";
+import { isAddress } from "viem";
 import abi from "../../abi.json";
+import { REGISTRY_ADDRESS } from "../escrowConfig";
+import { publicClient } from "../lib/chain";
 
-const CONTRACT_ADDRESS =
-  "0x74483FA46Fc8ee453E0fE03485254dB6D24B1080";
-
-const publicClient = createPublicClient({
-  transport: http("https://eth.didlab.org"),
-});
+const CONTRACT_ADDRESS = REGISTRY_ADDRESS;
 
 export default function ProviderVerification() {
   const [address, setAddress] = useState("");
@@ -87,52 +84,51 @@ export default function ProviderVerification() {
   };
 }, [address]);
 
-
   return (
-    <div className="rounded-xl border border-purple-300 bg-white p-6 shadow-md text-gray-900">
-      <h2 className="mb-4 text-xl font-bold">
-        Provider Verification
-      </h2>
+    <div className="panel">
+      <div className="panel-head">
+        <h2 className="panel-title">Check a provider</h2>
+        <p className="panel-sub">Reads the wallet&apos;s current status from ProviderVerify. No wallet needed.</p>
+      </div>
+      <div className="panel-body">
+        <label htmlFor="pv-address" className="label">
+          Provider wallet
+        </label>
+        <div className="flex gap-2">
+          <input
+            id="pv-address"
+            type="text"
+            value={address}
+            onChange={(e) => {
+              setAddress(e.target.value);
+              setVerificationStatus(null);
+              setError("");
+            }}
+            onKeyDown={(e) => e.key === "Enter" && checkVerification()}
+            placeholder="0x…"
+            className="input mono"
+          />
+          <button onClick={checkVerification} disabled={loading} className="btn btn-primary">
+            {loading ? "Checking…" : "Check"}
+          </button>
+        </div>
 
-      <p className="mb-4">
-        Enter a provider&apos;s wallet address to check their
-        verification status directly from the blockchain.
-      </p>
+        {verificationStatus !== null && (
+          <p className="mt-4">
+            {verificationStatus ? (
+              <span className="pill pill-ok">Verified provider</span>
+            ) : (
+              <span className="pill pill-neutral">Not verified</span>
+            )}
+          </p>
+        )}
 
-      <input
-        type="text"
-        value={address}
-        onChange={(e) => {
-          setAddress(e.target.value);
-          setVerificationStatus(null);
-          setError("");
-        }}
-        placeholder="Enter provider wallet address (0x...)"
-        className="w-full rounded-lg border border-gray-300 p-3 text-gray-900"
-      />
-
-      <button
-        onClick={checkVerification}
-        disabled={loading}
-        className="mt-4 rounded-lg bg-purple-600 px-5 py-3 text-white hover:bg-purple-700 disabled:opacity-50"
-      >
-        {loading ? "Checking..." : "Check Verification"}
-      </button>
-
-      {verificationStatus !== null && (
-        <p className="mt-4 font-semibold">
-          Status:{" "}
-          {verificationStatus
-            ? "Verified Provider"
-            : "Not Verified"}
-        </p>
-      )}
-
-      {error && (
-        <p className="mt-4 text-red-600">
-          {error}
-        </p>
-      )}
+        {error && (
+          <p role="alert" className="msg-error mt-3">
+            {error}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
