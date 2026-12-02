@@ -2,48 +2,57 @@
 
 import { txUrl } from "../lib/chain";
 import type { TxState } from "../lib/useTransaction";
+import { useWallet } from "../lib/useWallet";
 
-const STYLE: Record<string, { box: string; icon: string; title: string }> = {
-  simulating: { box: "border-blue-300 bg-blue-50 text-blue-900", icon: "⏳", title: "Checking" },
-  "awaiting-signature": { box: "border-amber-300 bg-amber-50 text-amber-900", icon: "🦊", title: "Waiting for signature" },
-  pending: { box: "border-blue-300 bg-blue-50 text-blue-900", icon: "📤", title: "Pending" },
-  confirmed: { box: "border-green-300 bg-green-50 text-green-900", icon: "✅", title: "Confirmed" },
-  reverted: { box: "border-red-300 bg-red-50 text-red-900", icon: "⛔", title: "Reverted" },
-  rejected: { box: "border-slate-300 bg-slate-100 text-slate-800", icon: "🚫", title: "Rejected by you" },
-  failed: { box: "border-red-300 bg-red-50 text-red-900", icon: "❌", title: "Not sent" },
+const STYLE: Record<string, { box: string; title: string }> = {
+  simulating: { box: "callout-info", title: "Checking" },
+  "awaiting-signature": { box: "callout-warn", title: "Confirm in MetaMask" },
+  pending: { box: "callout-info", title: "Pending" },
+  confirmed: { box: "callout-ok", title: "Confirmed" },
+  reverted: { box: "callout-error", title: "Reverted" },
+  rejected: { box: "callout-warn", title: "Rejected in wallet" },
+  failed: { box: "callout-error", title: "Not sent" },
 };
 
 export default function TxStatus({ tx, onDismiss }: { tx: TxState; onDismiss?: () => void }) {
+  const wallet = useWallet();
   if (tx.phase === "idle") return null;
-  const s = STYLE[tx.phase];
   const done = !["simulating", "awaiting-signature", "pending"].includes(tx.phase);
+  if (done && tx.account && wallet.account && tx.account.toLowerCase() !== wallet.account.toLowerCase()) return null;
+  const s = STYLE[tx.phase];
 
   return (
-    <div role="status" aria-live="polite" className={`mt-4 rounded-lg border p-3 text-sm ${s.box}`}>
+    <div role="status" aria-live="polite" className={`callout mt-4 ${s.box}`}>
       <div className="flex items-start justify-between gap-3">
-        <p className="font-semibold">
-          {s.icon} {tx.label}: {s.title}
+        <p className="font-medium">
+          {tx.label}: {s.title}
         </p>
         {done && onDismiss && (
-          <button onClick={onDismiss} className="text-xs underline opacity-70 hover:opacity-100">
-            dismiss
+          <button onClick={onDismiss} className="btn-link text-muted">
+            Dismiss
           </button>
         )}
       </div>
-      <p className="mt-1 break-words">{tx.message}</p>
+      <p className="mt-1 break-words text-muted">{tx.message}</p>
       {tx.hash && (
         <p className="mt-1 break-all">
-          Tx:{" "}
-          <a href={txUrl(tx.hash)} target="_blank" rel="noopener noreferrer" className="underline">
+          <a href={txUrl(tx.hash)} target="_blank" rel="noopener noreferrer" className="mono text-accent hover:underline">
             {tx.hash}
           </a>
         </p>
       )}
       {tx.blockNumber !== undefined && (
-        <p className="mt-1">
-          Block {tx.blockNumber.toString()} · gas used {tx.gasUsed?.toString()} · confirmed in{" "}
-          {((tx.confirmMs ?? 0) / 1000).toFixed(1)} s
-        </p>
+        <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted">
+          <div>
+            Block <span className="text-ink">{tx.blockNumber.toString()}</span>
+          </div>
+          <div>
+            Gas used <span className="text-ink">{tx.gasUsed?.toString()}</span>
+          </div>
+          <div>
+            Confirmed in <span className="text-ink">{((tx.confirmMs ?? 0) / 1000).toFixed(1)} s</span>
+          </div>
+        </dl>
       )}
     </div>
   );

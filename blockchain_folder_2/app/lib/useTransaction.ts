@@ -1,13 +1,8 @@
 "use client";
 
-// One transaction flow used by every escrow action, so each button shows
-// the same visible states:
-//   simulating → awaiting-signature → pending → confirmed | reverted
-// plus rejected (user said no in MetaMask) and failed (simulation revert,
-// wrong network, no wallet, RPC error).
-
 import { useCallback, useState } from "react";
 import type { Abi, Address, Hash, TransactionReceipt } from "viem";
+import { NETWORK_LABEL } from "../escrowConfig";
 import { DIDLAB_CHAIN_ID, isUserRejection, publicClient, revertReason } from "./chain";
 import { walletClient } from "./useWallet";
 
@@ -23,12 +18,12 @@ export type TxPhase =
 
 export type TxState = {
   phase: TxPhase;
+  account?: Address;
   label: string;
   message: string;
   hash?: Hash;
   blockNumber?: bigint;
   gasUsed?: bigint;
-  /** Milliseconds from signature to receipt, shown for performance evidence. */
   confirmMs?: number;
 };
 
@@ -39,7 +34,6 @@ export type TxRequest = {
   functionName: string;
   args?: readonly unknown[];
   value?: bigint;
-  /** Dev-only demo: send without simulating so the revert happens on chain. */
   skipSimulation?: boolean;
 };
 
@@ -50,16 +44,17 @@ export function useTransaction() {
 
   const send = useCallback(
     async (req: TxRequest): Promise<TransactionReceipt | null> => {
-      const base = { label: req.label };
+      const base: { label: string; account?: Address } = { label: req.label };
       try {
         const wallet = walletClient();
         const [account] = await wallet.requestAddresses();
+        Object.assign(base, { account });
         if (!account) {
           setTx({ ...base, phase: "failed", message: "No wallet account selected." });
           return null;
         }
         if ((await wallet.getChainId()) !== DIDLAB_CHAIN_ID) {
-          setTx({ ...base, phase: "failed", message: "Wrong network. Switch MetaMask to DIDLab (chain 252501)." });
+          setTx({ ...base, phase: "failed", message: `Wrong network. Switch MetaMask to ${NETWORK_LABEL}.` });
           return null;
         }
 
@@ -108,7 +103,7 @@ export function useTransaction() {
         if (isUserRejection(error)) {
           setTx({ ...base, phase: "rejected", message: "You rejected the transaction in MetaMask. Nothing was sent." });
         } else {
-          console.error(`${req.label} failed:`, error);
+          console.warn(`${req.label} failed:`, error);
           setTx({ ...base, phase: "failed", message: revertReason(error) });
         }
         return null;

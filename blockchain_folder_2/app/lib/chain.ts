@@ -1,6 +1,3 @@
-// Shared DIDLab chain setup and error helpers for every component that
-// reads from or writes to the contracts.
-
 import {
   BaseError,
   ContractFunctionRevertedError,
@@ -9,16 +6,17 @@ import {
   http,
   UserRejectedRequestError,
 } from "viem";
+import { CHAIN_ID, CHAIN_NAME, EXPLORER_URL, RPC_URL } from "../escrowConfig";
 
-export const DIDLAB_CHAIN_ID = 252501;
-export const EXPLORER_URL = "https://explorer.didlab.org";
+export { EXPLORER_URL };
+export const DIDLAB_CHAIN_ID = CHAIN_ID;
 
 export const didlab = defineChain({
   id: DIDLAB_CHAIN_ID,
-  name: "DIDLab",
+  name: CHAIN_NAME,
   nativeCurrency: { name: "TRUST", symbol: "TRUST", decimals: 18 },
-  rpcUrls: { default: { http: ["https://eth.didlab.org"] } },
-  blockExplorers: { default: { name: "DIDLab Explorer", url: EXPLORER_URL } },
+  rpcUrls: { default: { http: [RPC_URL] } },
+  blockExplorers: { default: { name: `${CHAIN_NAME} Explorer`, url: EXPLORER_URL } },
 });
 
 export const publicClient = createPublicClient({
@@ -36,7 +34,6 @@ export function shortHex(value: string, chars = 6) {
     : `${value.slice(0, chars + 2)}…${value.slice(-chars)}`;
 }
 
-// Plain-language explanations of the contracts' custom errors.
 const ERROR_HELP: Record<string, string> = {
   Unauthorized: "This wallet is not allowed to take this action on this engagement.",
   InvalidState: "The engagement is not in the right state for this action (it may have changed already).",
@@ -51,9 +48,12 @@ const ERROR_HELP: Record<string, string> = {
   ZeroAddress: "The zero address is not allowed.",
   TransferFailed: "The TRUST transfer to your wallet failed.",
   ReentrancyGuardReentrantCall: "Reentrant call blocked.",
+  AccessControlUnauthorizedAccount: "Only the verifier wallet can do this. Switch MetaMask to the verifier account.",
+  InvalidExpiry: "The verification expiry must be in the future.",
+  ProviderIsRevoked: "This provider was revoked and cannot be verified again.",
+  InvalidProviderStatus: "The provider is not in the right state for this action.",
 };
 
-/** Custom error name (e.g. "ProviderNotVerified") or viem's short message. */
 export function revertReason(error: unknown): string {
   if (error instanceof BaseError) {
     const revert = error.walk((e) => e instanceof ContractFunctionRevertedError);
@@ -67,10 +67,17 @@ export function revertReason(error: unknown): string {
   return error instanceof Error ? error.message : "Unknown error";
 }
 
-/** True when the user rejected the request in MetaMask (viem nests the 4001 error). */
+export function sameAddressLoose(a?: string | null, b?: string | null) {
+  return !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
 export function isUserRejection(error: unknown): boolean {
   if (error instanceof BaseError) {
     return !!error.walk((e) => e instanceof UserRejectedRequestError);
   }
   return (error as { code?: number } | null)?.code === 4001;
+}
+
+export function addressUrl(address: string) {
+  return `${EXPLORER_URL}/address/${address}`;
 }

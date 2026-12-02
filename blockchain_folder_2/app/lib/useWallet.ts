@@ -1,10 +1,5 @@
 "use client";
 
-// One shared view of the injected wallet (MetaMask) for the whole page:
-// whether a wallet exists, the connected account, and the current chain.
-// It follows accountsChanged / chainChanged so every component reacts
-// immediately when the user switches account or network.
-
 import { useEffect, useSyncExternalStore } from "react";
 import { createWalletClient, custom, type Address } from "viem";
 import { DIDLAB_CHAIN_ID, didlab, isUserRejection } from "./chain";
@@ -16,7 +11,7 @@ type Eip1193 = {
 };
 
 export type WalletState = {
-  ready: boolean; // false until the first check has run in the browser
+  ready: boolean;
   hasWallet: boolean;
   account: Address | null;
   chainId: number | null;
@@ -57,7 +52,6 @@ function start() {
 
   setState({ hasWallet: true });
 
-  // Read without prompting: eth_accounts only returns already-approved accounts.
   Promise.all([
     ethereum.request({ method: "eth_accounts" }),
     ethereum.request({ method: "eth_chainId" }),
@@ -92,7 +86,6 @@ export function walletClient() {
   return createWalletClient({ chain: didlab, transport: custom(ethereum) });
 }
 
-/** Ask MetaMask to switch to DIDLab, adding the network first if it is unknown. */
 export async function switchToDidlab(): Promise<boolean> {
   const client = walletClient();
   try {
@@ -111,7 +104,6 @@ export async function switchToDidlab(): Promise<boolean> {
   return chainId === DIDLAB_CHAIN_ID;
 }
 
-/** Request account access, then make sure the wallet is on DIDLab. */
 export async function connectWallet() {
   setState({ error: "" });
   try {
@@ -137,4 +129,11 @@ export function useWallet() {
     onDidlab: snapshot.chainId === DIDLAB_CHAIN_ID,
     canTransact: snapshot.hasWallet && !!snapshot.account && snapshot.chainId === DIDLAB_CHAIN_ID,
   };
+}
+
+export async function chooseAccount() {
+  const ethereum = getEthereum();
+  if (!ethereum) throw new Error("No wallet found. Install MetaMask to continue.");
+  await ethereum.request({ method: "wallet_requestPermissions", params: [{ eth_accounts: {} }] });
+  await connectWallet();
 }
