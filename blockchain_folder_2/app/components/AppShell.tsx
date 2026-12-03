@@ -6,6 +6,7 @@ import { addressUrl } from "../lib/chain";
 import { ROLE_LABEL, setRole, useAuth, type Role } from "../lib/session";
 import { goTo, useView, type View } from "../lib/useView";
 import { useWallet } from "../lib/useWallet";
+import AdminDashboard from "./admin/AdminDashboard";
 import SignInScreen from "./auth/SignInScreen";
 import KycApplication from "./kyc/KycApplication";
 import KycReview from "./kyc/KycReview";
@@ -26,6 +27,7 @@ import Logo from "./ui/Logo";
 const REPO_URL = "https://github.com/Mai1sha/Blockchain-project";
 
 const NAV_ITEM: Record<View, { label: string; icon: IconName }> = {
+  admin: { label: "Administration", icon: "shield" },
   jobs: { label: "Jobs", icon: "briefcase" },
   verification: { label: "Verification", icon: "idcard" },
   kyc: { label: "KYC review", icon: "idcard" },
@@ -38,10 +40,12 @@ const ROLE_VIEWS: Record<Role | "guest", View[]> = {
   client: ["jobs", "engagements", "providers", "about"],
   provider: ["jobs", "verification", "engagements", "about"],
   verifier: ["kyc", "providers", "engagements", "about"],
+  admin: ["admin", "providers", "about"],
   guest: ["jobs", "engagements", "providers", "about"],
 };
 
 const BAND: Record<View, { title: string; text: string }> = {
+  admin: { title: "Platform administration", text: "Manage verifier authorization on DIDLab." },
   jobs: {
     title: "Hire verified professionals, pay through escrow",
     text: "Post work for free and compare bids from verified providers. Funds are locked only when you choose a bid.",
@@ -371,6 +375,10 @@ export default function AppShell() {
           <section>
             <KycApplication key={auth.session.wallet} me={auth.session.wallet} />
           </section>
+        )}
+
+        {view === "admin" && auth.session && wallet.account && (
+          <AdminDashboard key={wallet.account} account={wallet.account} />
         )}
 
         {view === "kyc" && auth.session && (

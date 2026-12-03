@@ -5,7 +5,7 @@ import type { Address, Hash } from "viem";
 import { isUserRejection } from "./chain";
 import { walletClient } from "./useWallet";
 
-export type Role = "client" | "provider" | "verifier";
+export type Role = "client" | "provider" | "verifier" | "admin";
 
 export type Session = {
   token: string;
@@ -89,7 +89,7 @@ export function sessionFor(wallet: string | null | undefined): Session | null {
 
 export function rolesFor(session: Session | null): Role[] {
   if (!session) return [];
-  return session.isVerifier ? ["client", "provider", "verifier"] : ["client", "provider"];
+  return ["client", "provider", ...(session.isVerifier ? ["verifier" as const] : []), ...(session.isAdmin ? ["admin" as const] : [])];
 }
 
 export function useAuth(account: Address | null) {
@@ -179,10 +179,12 @@ export const ROLE_LABEL: Record<Role, string> = {
   client: "Client",
   provider: "Provider",
   verifier: "Verifier",
+  admin: "Admin",
 };
 
 export const ROLE_SUMMARY: Record<Role, string> = {
   client: "Post jobs, compare bids, fund the escrow and approve delivered work.",
   provider: "Complete the identity check, bid on open jobs and deliver the work.",
   verifier: "Review identity checks and record approved providers on chain.",
+  admin: "Authorize and remove verifier wallets on chain.",
 };

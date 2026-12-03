@@ -14,6 +14,7 @@ const ROLE_ICON: Record<Role, IconName> = {
   client: "briefcase",
   provider: "idcard",
   verifier: "shield",
+  admin: "shield",
 };
 
 export function RoleChoices({ session, current, onChosen }: { session: Session; current?: Role | null; onChosen?: () => void }) {
@@ -95,7 +96,7 @@ export default function SignInScreen({ session }: { session: Session | null }) {
             transaction and keeps you signed in for 8 hours.
           </p>
           <ul className="mt-8 space-y-4 text-[14px]">
-            {(["client", "provider", "verifier"] as Role[]).map((role) => (
+            {(["client", "provider", "verifier", "admin"] as Role[]).map((role) => (
               <li key={role} className="flex gap-3">
                 <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md border border-navy-line bg-navy-2">
                   <Icon name={ROLE_ICON[role]} size={16} />

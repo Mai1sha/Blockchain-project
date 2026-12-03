@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-export const VIEWS = ["jobs", "verification", "kyc", "engagements", "providers", "about"] as const;
+export const VIEWS = ["jobs", "verification", "kyc", "engagements", "providers", "about", "admin"] as const;
 export type View = (typeof VIEWS)[number];
 
 function subscribe(onChange: () => void) {

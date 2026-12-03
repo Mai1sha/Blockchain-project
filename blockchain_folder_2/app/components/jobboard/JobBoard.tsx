@@ -20,6 +20,7 @@ const ROLE_TABS: Record<Role | "guest", TabId[]> = {
   client: ["jobs", "post", "find"],
   provider: ["find", "bids"],
   verifier: ["find"],
+  admin: ["find"],
   guest: ["find"],
 };
 
