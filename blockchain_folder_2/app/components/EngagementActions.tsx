@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatEther, keccak256, stringToHex, type Log } from "viem";
 import { publicClient, shortHex, txUrl } from "../lib/chain";
 import {
@@ -152,6 +152,13 @@ export default function EngagementActions({ readOnly = false, onSelect }: { read
   const [id, setId] = useState<bigint | null>(null);
   const [engagement, setEngagement] = useState<Engagement | null>(null);
   const [history, setHistory] = useState<DecodedEvent[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const selectedRef = useRef<bigint | null>(null);
+  const requestRef = useRef(0);
+  const onSelectRef = useRef(onSelect);
+  useEffect(() => { onSelectRef.current = onSelect; }, [onSelect]);
+  useEffect(() => () => { requestRef.current++; }, []);
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(false);
   const [deliverable, setDeliverable] = useState("");
@@ -165,32 +172,47 @@ export default function EngagementActions({ readOnly = false, onSelect }: { read
   }, []);
 
   const load = useCallback(async (target: bigint) => {
+    if (selectedRef.current !== target) return;
+    const request = ++requestRef.current;
+    const current = () => requestRef.current === request && selectedRef.current === target;
     setLoading(true);
     setLoadError("");
+    setHistoryLoading(true);
+    setHistoryError("");
+    let e: Engagement;
     try {
-      const [e, h] = await Promise.all([
-        readEngagement(target),
-        readHistory(target).catch((err) => {
-          console.warn("History read failed:", err);
-          return [] as DecodedEvent[];
-        }),
-      ]);
+      e = await readEngagement(target);
+      if (!current()) return;
       setEngagement(e);
-      setHistory(h);
     } catch (err) {
+      if (!current()) return;
       console.error(err);
       setEngagement(null);
       setHistory([]);
       setLoadError(`Engagement #${target} does not exist or could not be read from the chain.`);
+      setHistoryLoading(false);
+      return;
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
+    }
+    try {
+      const h = await readHistory(target, Number(e.createdAt));
+      if (current()) setHistory(h);
+    } catch (err) {
+      if (current()) {
+        console.warn("History read failed:", err);
+        setHistoryError("Could not refresh transaction history. Please retry.");
+      }
+    } finally {
+      if (current()) setHistoryLoading(false);
     }
   }, []);
 
   const select = useCallback(
     (target: bigint) => {
+      selectedRef.current = target;
       setId(target);
-      onSelect?.(target);
+      onSelectRef.current?.(target);
       setEngagement(null);
       setHistory([]);
       setCheckText("");
@@ -198,16 +220,19 @@ export default function EngagementActions({ readOnly = false, onSelect }: { read
       setIdInput(target.toString());
       load(target);
     },
-    [load, onSelect]
+    [load]
   );
 
   useEffect(() => {
+    let active = true;
     readLastId()
       .then((last) => {
+        if (!active) return;
         setLastId(last);
-        if (last > BigInt(0)) select(last);
+        if (last > BigInt(0) && selectedRef.current === null) select(last);
       })
-      .catch(() => setLoadError("Could not reach the DIDLab RPC to read the escrow contract."));
+      .catch(() => { if (active) setLoadError("Could not reach the DIDLab RPC to read the escrow contract."); });
+    return () => { active = false; };
   }, [select]);
 
   useEffect(() => {
@@ -228,10 +253,8 @@ export default function EngagementActions({ readOnly = false, onSelect }: { read
         if (decoded.some((d) => d.name === "EngagementCreated")) {
           readLastId().then(setLastId).catch(() => {});
         }
-        setId((current) => {
-          if (current !== null && decoded.some((d) => d.engagementId === current)) load(current);
-          return current;
-        });
+        const current = selectedRef.current;
+        if (current !== null && decoded.some((d) => d.engagementId === current)) void load(current);
       },
       onError: (err) => console.error("Escrow event listener error:", err),
     });
@@ -280,7 +303,7 @@ export default function EngagementActions({ readOnly = false, onSelect }: { read
       args,
     });
     if (receipt?.status === "success") {
-      if (action.needsDeliverable) setDeliverable("");
+      if (action.needsDeliverable && selectedRef.current === id) setDeliverable("");
       load(id);
     }
   }
@@ -497,8 +520,10 @@ export default function EngagementActions({ readOnly = false, onSelect }: { read
             </div>
 
             <h3 className="mt-6 mb-2 text-[13px] font-semibold">On-chain history</h3>
+            {historyLoading && <p className="text-[13px] text-muted">Reading transaction history…</p>}
+            {historyError && <p role="alert" className="msg-error">{historyError} <button className="btn btn-sm btn-secondary" onClick={() => void load(id)}>Retry</button></p>}
             {history.length === 0 ? (
-              <p className="text-[13px] text-muted">No events found for this engagement.</p>
+              !historyLoading && !historyError && <p className="text-[13px] text-muted">No events found for this engagement.</p>
             ) : (
               <div className="overflow-x-auto rounded-md border border-line-soft">
                 <table className="data-table">
