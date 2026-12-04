@@ -5,11 +5,12 @@ pragma solidity ^0.8.24;
 import {
     AccessControlDefaultAdminRules
 } from "@openzeppelin/contracts/access/extensions/AccessControlDefaultAdminRules.sol";
+import {IProviderRegistry} from "./interfaces/IProviderRegistry.sol";
 
 /// @title ProviderVerify
 /// @notice Manages on-chain verification status for service providers.
 /// @dev KYC and wallet identity binding happen off-chain.
-contract ProviderVerify is AccessControlDefaultAdminRules {
+contract ProviderVerify is AccessControlDefaultAdminRules, IProviderRegistry {
 
     enum ProviderStatus {
         None,
@@ -28,6 +29,11 @@ contract ProviderVerify is AccessControlDefaultAdminRules {
     bytes32 public constant VERIFIER_ROLE =
         keccak256("VERIFIER_ROLE");
 
+    // Longest a single verification may last before it must be renewed.
+    // One day above the app's 365-day term, so a browser clock slightly ahead
+    // of the latest block timestamp does not make a normal approval revert.
+    uint48 public constant MAX_VERIFICATION_PERIOD = 366 days;
+
     // Stores each provider's verification record.
     mapping(address => Provider) private _providers;
 
@@ -45,6 +51,7 @@ contract ProviderVerify is AccessControlDefaultAdminRules {
     // Custom errors.
     error ZeroAddress();
     error InvalidExpiry();
+    error InvalidCredential();
     error ProviderIsRevoked();
     error InvalidProviderStatus();
 
@@ -81,8 +88,15 @@ contract ProviderVerify is AccessControlDefaultAdminRules {
             revert ZeroAddress();
         }
 
-        if (expiresAt <= block.timestamp) {
+        if (
+            expiresAt <= block.timestamp ||
+            expiresAt > block.timestamp + MAX_VERIFICATION_PERIOD
+        ) {
             revert InvalidExpiry();
+        }
+
+        if (credentialHash == bytes32(0)) {
+            revert InvalidCredential();
         }
 
         Provider storage p = _providers[provider];
