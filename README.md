@@ -355,6 +355,20 @@ If a frontend release fails, restore the previous working static build. Frontend
 - Advanced dispute resolution, messaging, and reputation systems are outside the current scope.
 - Production-scale performance and independent security auditing require further evaluation.
 
+### Security Review (Guided Lab 3)
+
+The full review is in [`docs/SECURITY_REVIEW.md`](docs/SECURITY_REVIEW.md): scope, method, findings, the verified AI audit, fixes, residual risk and key management.
+
+**This branch (`security-audit-sadia`) differs from what is deployed.** It adds three small fixes to `ProviderVerify.sol` (zero credential hash rejected, expiry capped at 366 days, explicit `IProviderRegistry` interface). They were tested but **not redeployed**; the contracts at the addresses in Section 4 are unchanged. See Section 5 of the review for why.
+
+Run the full suite on this branch with `npx hardhat test` (97 passing), including:
+
+| Suite | Tests |
+|---|---:|
+| `test/adversarial.test.js`: role boundaries, hostile inputs, deadline boundaries, documented findings | 25 |
+| `test/ai-verification.test.js`: checks of the AI audit's claims | 5 |
+| `test/attack.test.js`, `test/safevault.test.js`: lab teaching contracts (never deployed) | 6 |
+
 ## 11. Team Contributions
 
 | Team Member | Responsibilities |
